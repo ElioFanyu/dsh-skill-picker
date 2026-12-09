@@ -1340,6 +1340,7 @@ window.__ModuleLoader__.load({
       'panel.retry': '重试',
       'panel.hint': '点击后会自动填入 /技能名，再补充具体需求即可发送。',
       'panel.count': '{0} 个技能',
+      'panel.foldedCount': '已收起 {0} 组，共 {1} 个技能',
       'panel.noSession': '请先在会话中选择一个工作区，再挑选技能。',
       'panel.refresh': '刷新',
       'panel.refreshTitle': '重新读取技能目录（新装的技能会立刻出现）',
@@ -1351,6 +1352,10 @@ window.__ModuleLoader__.load({
       'panel.englishDescTitle': '这个技能还没有中文简介，显示的是它自带说明的原文，未经翻译。',
       'panel.descMatch': '名称里没有匹配项，以下是用途里提到「{0}」的技能',
       'panel.descMatchShort': '按用途匹配',
+      'panel.collapse': '收起这一组',
+      'panel.expand': '展开这一组',
+      'panel.collapseAll': '全部收起',
+      'panel.expandAll': '全部展开',
     }
     const en = {
       'button.label': 'Skills',
@@ -1364,6 +1369,7 @@ window.__ModuleLoader__.load({
       'panel.retry': 'Retry',
       'panel.hint': 'Picking a row fills /skill-name into the draft; add your request, then send.',
       'panel.count': '{0} skills',
+      'panel.foldedCount': '{0} sections folded, {1} skills total',
       'panel.noSession': 'Open a session in a workspace first, then pick a skill.',
       'panel.refresh': 'Refresh',
       'panel.refreshTitle': 'Re-read the skill catalog (newly added skills appear immediately)',
@@ -1375,6 +1381,10 @@ window.__ModuleLoader__.load({
       'panel.englishDescTitle': 'No Chinese summary yet, so this shows the skill’s own wording untranslated.',
       'panel.descMatch': 'Nothing matched by name; these skills mention "{0}" in their purpose',
       'panel.descMatchShort': 'matched by purpose',
+      'panel.collapse': 'Collapse this section',
+      'panel.expand': 'Expand this section',
+      'panel.collapseAll': 'Collapse all',
+      'panel.expandAll': 'Expand all',
     }
 
     const CSS = `
@@ -1419,7 +1429,28 @@ window.__ModuleLoader__.load({
 .skp-search::placeholder { color: var(--dsw-alias-state-idle-primary); }
 .skp-search:focus { border-color: var(--dsw-alias-brand-primary); }
 .skp-body { overflow-y: auto; padding: 6px 6px 8px; overscroll-behavior: contain; }
-.skp-group { padding: 6px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--dsw-alias-label-secondary); }
+.skp-group {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 6px 10px 4px; border: 0; background: transparent;
+  font: inherit; font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
+  color: var(--dsw-alias-label-secondary); text-align: left; cursor: pointer;
+  border-radius: 6px;
+}
+.skp-group:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); }
+.skp-group:focus-visible { outline: 2px solid var(--dsw-alias-border-l1); outline-offset: -2px; }
+.skp-caret { flex: none; transition: transform .12s ease; }
+.skp-group-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skp-group-count {
+  flex: none; padding: 0 5px; border-radius: 5px; font-size: 10px; font-weight: 500;
+  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2);
+}
+.skp-section + .skp-section { margin-top: 1px; }
+.skp-fold-all {
+  padding: 2px 7px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l1);
+  background: transparent; font: inherit; font-size: 10.5px; white-space: nowrap;
+  color: var(--dsw-alias-label-secondary); cursor: pointer;
+}
+.skp-fold-all:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); }
 .skp-row {
   display: flex; gap: 10px; width: 100%; box-sizing: border-box; text-align: left;
   align-items: flex-start; padding: 8px 10px; border: 0; border-radius: 10px;
@@ -1506,6 +1537,32 @@ window.__ModuleLoader__.load({
       const known = SKILL_INFO[skill.name]
       const text = (known && known.desc) || skill.description || skill.whenToUse || ''
       return String(text).replace(/\s+/g, ' ').trim()
+    }
+
+    /**
+     * Collapsed sections are remembered per browser. Storage can be missing or
+     * throw (private mode, quota, a host that blocks it), so every access is
+     * guarded and a failure simply means "start expanded".
+     */
+    const COLLAPSE_KEY = 'dsh-skill-picker:collapsed'
+
+    function readCollapsed() {
+      try {
+        const raw = window.localStorage && window.localStorage.getItem(COLLAPSE_KEY)
+        if (!raw) return new Set()
+        const parsed = JSON.parse(raw)
+        return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [])
+      } catch (failure) {
+        return new Set()
+      }
+    }
+
+    function writeCollapsed(names) {
+      try {
+        if (window.localStorage) window.localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...names]))
+      } catch (failure) {
+        /* a blocked or full store only costs the memory, not the toggle */
+      }
     }
 
     function sortGroups(names) {
@@ -1649,6 +1706,21 @@ window.__ModuleLoader__.load({
       const [skills, setSkills] = React.useState([])
       const [error, setError] = React.useState('')
       const [geo, setGeo] = React.useState(null)
+      /**
+       * Collapsed section names. Kept as a Set in state so a toggle re-renders.
+       * Persisted per browser so a user who folds 美术风格 stays folded after
+       * reopening the panel or reloading the page.
+       */
+      const [collapsed, setCollapsed] = React.useState(() => readCollapsed())
+      const toggleGroup = React.useCallback((group) => {
+        setCollapsed((prev) => {
+          const next = new Set(prev)
+          if (next.has(group)) next.delete(group)
+          else next.add(group)
+          writeCollapsed(next)
+          return next
+        })
+      }, [])
       const anchorRef = React.useRef(null)
       const panelRef = React.useRef(null)
       const searchRef = React.useRef(null)
@@ -1783,6 +1855,36 @@ window.__ModuleLoader__.load({
         [groups],
       )
 
+      /** How many sections are folded, so the header can explain the shortened list. */
+      const foldedGroups = React.useMemo(() => {
+        if (query.trim() !== '') return 0
+        return groups.reduce((total, bucket) => (collapsed.has(bucket.group) ? total + 1 : total), 0)
+      }, [groups, collapsed, query])
+
+      /**
+       * True when every visible section is folded, so the button offers "expand
+       * all". While searching, sections render expanded regardless of the stored
+       * folds, so the control reports the search state instead.
+       */
+      const allCollapsed =
+        query.trim() === '' && groups.length > 0 && groups.every((bucket) => collapsed.has(bucket.group))
+
+      const toggleAllGroups = React.useCallback(
+        (buckets) => {
+          setCollapsed((prev) => {
+            const everyFolded = buckets.every((bucket) => prev.has(bucket.group))
+            const next = new Set(prev)
+            for (const bucket of buckets) {
+              if (everyFolded) next.delete(bucket.group)
+              else next.add(bucket.group)
+            }
+            writeCollapsed(next)
+            return next
+          })
+        },
+        [],
+      )
+
       const panel = open
         ? ReactDOM.createPortal(
             h(
@@ -1811,7 +1913,9 @@ window.__ModuleLoader__.load({
                       'span',
                       { className: 'skp-count' },
                       query.trim() === ''
-                        ? t('panel.count', { 0: skills.length })
+                        ? foldedGroups > 0
+                          ? t('panel.foldedCount', { 0: foldedGroups, 1: skills.length })
+                          : t('panel.count', { 0: skills.length })
                         : t('panel.count', { 0: visibleCount }) + ' / ' + skills.length,
                     ),
                     matchedByDescription
@@ -1819,6 +1923,19 @@ window.__ModuleLoader__.load({
                           'span',
                           { className: 'skp-desc-match', title: t('panel.descMatch', { 0: query.trim() }) },
                           t('panel.descMatchShort'),
+                        )
+                      : null,
+                    groups.length > 1
+                      ? h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'skp-fold-all',
+                            title: allCollapsed ? t('panel.expandAll') : t('panel.collapseAll'),
+                            'aria-label': allCollapsed ? t('panel.expandAll') : t('panel.collapseAll'),
+                            onClick: () => toggleAllGroups(groups),
+                          },
+                          allCollapsed ? t('panel.expandAll') : t('panel.collapseAll'),
                         )
                       : null,
                     h(
@@ -1884,13 +2001,41 @@ window.__ModuleLoader__.load({
                       h('div', null, t('panel.emptyHint')),
                     )
                   : null,
-                groups.map((bucket) =>
-                  h(
+                groups.map((bucket) => {
+                  // While searching, a stored fold must not hide a match the user
+                  // is actively looking for: the query wins over the saved state.
+                  const isCollapsed = query.trim() === '' && collapsed.has(bucket.group)
+                  return h(
                     'div',
-                    { key: bucket.group },
-                    h('div', { className: 'skp-group' }, bucket.group),
-                    bucket.items.map((skill) =>
+                    { key: bucket.group, className: 'skp-section' },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'skp-group',
+                        'aria-expanded': !isCollapsed,
+                        title: isCollapsed ? t('panel.expand') : t('panel.collapse'),
+                        onClick: () => toggleGroup(bucket.group),
+                      },
                       h(
+                        'svg',
+                        {
+                          className: 'skp-caret',
+                          viewBox: '0 0 12 12',
+                          width: 10,
+                          height: 10,
+                          'aria-hidden': 'true',
+                          style: { transform: isCollapsed ? 'rotate(-90deg)' : 'none' },
+                        },
+                        h('path', { d: 'M2 4l4 4 4-4', fill: 'none', stroke: 'currentColor', strokeWidth: '1.6', strokeLinecap: 'round', strokeLinejoin: 'round' }),
+                      ),
+                      h('span', { className: 'skp-group-name' }, bucket.group),
+                      h('span', { className: 'skp-group-count' }, String(bucket.items.length)),
+                    ),
+                    isCollapsed
+                      ? null
+                      : bucket.items.map((skill) =>
+                          h(
                         'button',
                         { key: skill.name, type: 'button', className: 'skp-row', onClick: () => pick(skill) },
                         h('span', { className: 'skp-emoji', 'aria-hidden': 'true' }, emojiOf(skill)),
@@ -1927,8 +2072,9 @@ window.__ModuleLoader__.load({
                           ),
                         ),
                       ),
-                    ),
-                  ),
+                    )
+                  )
+                },
                 ),
               ),
               h('div', { className: 'skp-note' }, t('panel.hint')),
