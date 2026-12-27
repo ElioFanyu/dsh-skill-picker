@@ -2142,7 +2142,10 @@ window.__ModuleLoader__.load({
 
       /** Read the same catalog the '/' menu uses, for one Session. */
       const getCatalog = async (sessionId) => {
-        const skills = lookup('remote.skills')
+        // DSH 0.4: associated service keys use ':' instead of '.' (the old
+        // dotted key still resolves through a silent compatibility shim that
+        // will be removed). Property access `ctx.remote.skills` is unchanged.
+        const skills = lookup('remote:skills')
         const sessions = lookup('sessions')
         if (!skills) throw new Error('Skill catalog is unavailable in this window.')
         if (!sessions) throw new Error('Session service is unavailable in this window.')

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-skill-picker",
-  "version": "2.1.1",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "技能选择器：在输入框工具栏以列表方式浏览、搜索并点选技能，自动插入 /技能名，无需手打斜杠命令",
@@ -28,7 +28,8 @@
         "0.2.2-rc.2": "compatible",
         "0.2.2-rc.3": "compatible",
         "0.2.2-rc.5": "compatible",
-        "0.3.0-rc.4": "compatible"
+        "0.3.0-rc.4": "compatible",
+        "0.4.0-rc.1": "compatible"
       }
     },
     "bundle": {
@@ -47,7 +48,7 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.5.0-0"
   },
   "license": "MIT",
   "author": "ElioFanyu",

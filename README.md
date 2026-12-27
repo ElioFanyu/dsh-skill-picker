@@ -112,7 +112,7 @@ dsh plugin --profile <profile> add link:<本仓库路径>
 
 ## 兼容性
 
-已在 DSH **0.2.2-rc.5** 上验证（`engines.dsh: >=0.2.2-rc.1 <0.3.0`，声明兼容 rc.2 / rc.3 / rc.5）。依赖的都是稳定接口：`ctx.slots.inject/register`、`ctx.locale`、`ctx.remote.skills`、`inputActions`。
+已在 DSH **0.4.0-rc.1** 上验证（`engines.dsh: >=0.2.2-rc.1 <0.5.0-0`，声明兼容 rc.2 / rc.3 / rc.5 / 0.3.0-rc.4 / 0.4.0-rc.1）。依赖的都是稳定接口：`ctx.slots.inject/register`、`ctx.locale`、`ctx.remote.skills`、`inputActions`。DSH 0.4 起关联服务键改为 `remote:skills`，代码已改用新键（`ctx.remote.skills` 属性访问不变）。
 
 rc.2 → rc.5 之间这几个接口没有破坏性变更（rc.3 与 rc.4 各只有一条 upgrade guide，都关于 LLM 与 web 搜索，与本插件无关）。技能目录在此期间从 14 个扩到 75 个，属于内容变化而非接口变化，所以只需补词典与搜索规则，不需要改调用路径。
 
